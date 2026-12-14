@@ -516,3 +516,23 @@ test('ManyInits: a check with workers finds many initial states again in one pas
   assert.equal(r.status, 0, r.stdout);
   assert.match(r.stdout, /^90003 states generated, 90003 distinct states found, 0 states left on queue\.$/m);
 });
+
+// A fair loop must leave 1 and return from 2. A self-loop at either state
+// would also miss Home, but would starve a continuously enabled action.
+test('the JSON lasso closes a fair cycle away from Home', () => {
+  const r = check('ReturnTrip', 'SPECIFICATION Spec\nPROPERTY Home\n', ['-json']);
+  assert.equal(r.status, 13, r.stdout);
+  const result = JSON.parse(r.stdout);
+  assert.equal(result.status, 'liveness');
+  assert.equal(result.name, 'Home');
+  const xs: string[] = result.trace.map((row: { state: { x: string } }) => row.state.x);
+  assert.equal(xs[0], '0');
+  const back = result.loopTo;
+  assert.ok(Number.isInteger(back) && back >= 0 && back < xs.length);
+  const edges = new Set(['01', '12', '21', '00', '11', '22']);
+  for (let i = 0; i < xs.length; i++) {
+    const next = xs[i + 1 === xs.length ? back : i + 1];
+    assert.ok(edges.has(xs[i] + next), 'invalid edge ' + xs[i] + ' -> ' + next);
+  }
+  assert.deepEqual(new Set(xs.slice(back)), new Set(['1', '2']));
+});
